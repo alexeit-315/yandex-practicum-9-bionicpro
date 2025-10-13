@@ -28,7 +28,7 @@
 - Отсутствие оффлайн-режима работы приложения
 - Ограниченная аналитика по работе протезов для пользователей
 
-## Задача 1. Предложение архитектурного решения 
+## Задача 1. Предложение архитектурного решения
 ### Уровень безопасности и управления доступом
 #### Backend-for-Frontend (BFF) - основная точка аутентификации
 **Цель изменений:**
@@ -153,7 +153,7 @@
 Обеспечить обработку телеметрии и подготовку данных для downstream систем
 
 Назначение:
-Обработка потоков телеметрии без потерь в реальном времени 
+Обработка потоков телеметрии без потерь в реальном времени
 
 Функциональность:
 - Очистка и нормализация миосигналов
@@ -203,20 +203,23 @@
 Оптимизировать производительность через разделение хранилищ по типу нагрузки и шаблонам доступа
 
 Operational Data (OLTP):
-- PostgreSQL: пользователи, протезы, транзакции
+- PostgreSQL: пользователи, протезы, транзакции - шардирование по регионам RU/EU/US
 - Redis: сессии, кэш
 
+Telemetry Data:
+- ClickHouse: сырая телеметрия и агрегаты - шардирование по prosthesis_id + региону EU/RU/US
+
 CRM Data:
-- PostgreSQL: лиды, взаимодействия с клиентами, маркетинговые кампании, метрики продаж, каталог продуктов и услуг
+- PostgreSQL: лиды (без ПдН), взаимодействия с клиентами, маркетинговые кампании, метрики продаж, каталог продуктов и услуг
 
 Analytical Data (OLAP):
-- PostgreSQL: операционная аналитика, реальная телеметрия
+- PostgreSQL: бизнес-аналитика на агрегированных данных, операционная аналитика, аналитика на базе телеметрии
 
 ML Data:
 - Feature Store: ML-фичи
 - S3: модели, тренировочные данные, архивы
 
-Message Broker (Apache Kafka)
+Message Broker (Apache Kafka) - региональное развертывание
 Цель изменений:
 Обеспечить асинхронную коммуникацию между сервисами и буферизацию данных для устойчивости к пиковым нагрузкам
 
@@ -224,8 +227,8 @@ Message Broker (Apache Kafka)
 Асинхронная коммуникация между сервисами и буферизация данных
 
 Топики:
-- raw-telemetry: сырые данные с протезов
-- processed-telemetry: очищенная телеметрия
+- raw-telemetry.{region}: сырые данные с протезов
+- processed-telemetry.{region}: очищенная телеметрия
 - ml-training: данные для обучения
 - log-messages: сообщения журналов событий
 
@@ -242,15 +245,15 @@ Message Broker (Apache Kafka)
 DAGs:
 - daily_metrics_aggregation: ежедневные агрегаты в DWH
 - weekly_metrics_aggregation: еженедельные агрегаты в DWH
-- real_time_features: вычисляемые в реальном времени из потока телеметрии фичи 
+- real_time_features: вычисляемые в реальном времени из потока телеметрии фичи
 - medical_features_pipeline: медицинские фичи для реабилитационной аналитики
 - maintenance_prediction_features: фичи для прогнозирования технического обслуживания протезов
 - ml_model_retraining: регулярное переобучение моделей
 - data_retention_cleanup: управление жизненным циклом данных
 - report_delivery: автоматическая отправка отчетов
- 
+
 #### Мониторинг и Observability
-    
+
 Цель изменений:
 Обеспечить полную наблюдаемость системы для оперативного обнаружения проблем и анализа производительности
 
@@ -266,3 +269,65 @@ Alerting:
 
 ### Задача 2. Улучшение безопасности существующего приложения
 
+Для улучшения безопасности существующего приложения, произведена замена авторизации Authorization Code Grant на Proof Key for Code Exchange.
+
+#### Изменения в приложении
+
+Файл: ```keycloak/realm-export.json```  
+Измененный блок:
+```json
+{
+  "clientId": "reports-frontend",
+  "enabled": true,
+  "publicClient": true,
+  "redirectUris": ["http://localhost:3000/*"],
+  "webOrigins": ["http://localhost:3000"],
+  "directAccessGrantsEnabled": true,
+  // добавляем PKCE
+  "attributes": {
+    "pkce.code.challenge.method": "S256"   // <-- добавлено
+  }
+}
+```
+
+Файл: ```frontend/src/App.tsx```  
+Измененный блок 1:
+```ts
+import Keycloak from 'keycloak-js';
+```
+
+Измененный блок 2:
+```ts
+const keycloakConfig: any = {
+  url: process.env.REACT_APP_KEYCLOAK_URL,
+  realm: process.env.REACT_APP_KEYCLOAK_REALM || "",
+  clientId: process.env.REACT_APP_KEYCLOAK_CLIENT_ID || "",
+  // включаем PKCE
+  pkceMethod: process.env.REACT_APP_KEYCLOAK_PKCE_METHOD || "S256"   // <-- добавлено
+};
+```
+
+Измененный блок 3:
+```ts
+<ReactKeycloakProvider
+  authClient={keycloak}
+  initOptions={{
+    onLoad: "login-required",     // <-- автоматически запускаем PKCE flow
+    checkLoginIframe: false,      // <-- отключаем iframe-пинг (устар.)
+    pkceMethod: process.env.REACT_APP_KEYCLOAK_PKCE_METHOD || "S256"            // <-- явно указываем метод PKCE
+  }}
+>
+```
+
+Файл: ```frontend/.env```  
+Добавленный блок:
+```ts
+pkceMethod: process.env.REACT_APP_KEYCLOAK_PKCE_METHOD || "S256"
+```
+
+#### Сборка и запуск приложения
+
+```bash
+docker-compose down
+docker-compose up --build
+```
