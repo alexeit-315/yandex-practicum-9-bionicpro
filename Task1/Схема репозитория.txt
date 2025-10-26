@@ -1,0 +1,10 @@
+frontend/
+├── src/
+│   ├── components/
+│   │       └── ReportPage.tsx  # Обновленный с кнопкой отчета
+│   ├── App.tsx
+│   └── index.tsx
+├── keycloak/
+│   └── realm-export.json   # Обновленный с данными пользователей
+├── package.json
+└── Dockerfile

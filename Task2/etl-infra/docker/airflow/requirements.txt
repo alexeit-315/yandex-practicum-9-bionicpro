@@ -1,0 +1,6 @@
+apache-airflow==2.7.1
+pandas==1.5.3
+sqlalchemy==1.4.46
+psycopg2-binary==2.9.5
+clickhouse-connect==0.5.22
+python-dotenv==0.19.2
