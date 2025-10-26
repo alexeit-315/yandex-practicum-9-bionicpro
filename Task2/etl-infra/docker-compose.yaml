@@ -1,0 +1,235 @@
+version: '3.8'
+
+services:
+  # OLTP Database
+  oltp-db:
+    image: postgres:14
+    container_name: bionicpro_oltp
+    environment:
+      POSTGRES_DB: bionicpro_oltp
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres-oltp-data:/var/lib/postgresql/data
+      - ./init/oltp/init_oltp.sql:/docker-entrypoint-initdb.d/01_init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bionicpro_oltp"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - bionicpro-net
+
+  # CRM Database
+  crm-db:
+    image: postgres:14
+    container_name: bionicpro_crm
+    environment:
+      POSTGRES_DB: bionicpro_crm
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./postgres-crm-data:/var/lib/postgresql/data
+      - ./init/crm/init_crm.sql:/docker-entrypoint-initdb.d/01_init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bionicpro_crm"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - bionicpro-net
+
+  # ClickHouse для телеметрии (сырые данные) - СОХРАНЯЕМ
+  clickhouse-telemetry:
+    image: clickhouse/clickhouse-server:23.8
+    container_name: bionicpro_clickhouse_telemetry
+    environment:
+      CLICKHOUSE_DB: bionicpro_telemetry
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: 
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "8124:8123"  # HTTP порт
+      - "9001:9000"  # Native порт
+    volumes:
+      - clickhouse-telemetry-data:/var/lib/clickhouse
+      - ./init/clickhouse/telemetry-config.xml:/etc/clickhouse-server/config.d/custom.xml
+      - ./init/clickhouse/init_telemetry_schema_only.sql:/docker-entrypoint-initdb.d/01_init.sql
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8123/?query=SELECT%201"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    networks:
+      - bionicpro-net
+
+  # PostgreSQL DWH
+  postgres-dwh:
+    image: postgres:14
+    container_name: bionicpro_postgres_dwh
+    environment:
+      POSTGRES_DB: bionicpro_reports  # БД создается автоматически
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - ./postgres-dwh-data:/var/lib/postgresql/data
+      - ./init/postgres-dwh/init_data_mart_schema_only.sql:/docker-entrypoint-initdb.d/01_init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bionicpro_reports"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - bionicpro-net
+
+  # Apache Airflow сервисы
+  airflow-postgres:
+    image: postgres:13
+    container_name: bionicpro_airflow_postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    ports:
+      - "5436:5432"
+    volumes:
+      - ./postgres-airflow-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - bionicpro-net
+
+  airflow-redis:
+    image: redis:7.0
+    container_name: bionicpro_airflow_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - bionicpro-net
+
+  airflow-webserver:
+    build:
+      context: ./docker/airflow
+      dockerfile: Dockerfile
+    container_name: bionicpro_airflow_webserver
+    restart: always
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-postgres:5432/airflow
+      - AIRFLOW__CORE__FERNET_KEY=46BKJoQYlPPOexq0OhDZnIlNepKFf87WFwLbfzqDDho=
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      - AIRFLOW__WEBSERVER__EXPOSE_CONFIG=true
+      # CHANGED: Обновляем переменные окружения для DWH (PostgreSQL вместо ClickHouse)
+      - CRM_DB_HOST=crm-db
+      - CRM_DB_PORT=5432
+      - CRM_DB_NAME=bionicpro_crm
+      - CRM_DB_USER=postgres
+      - CRM_DB_PASSWORD=postgres
+      - OLTP_DB_HOST=oltp-db
+      - OLTP_DB_PORT=5432
+      - OLTP_DB_NAME=bionicpro_oltp
+      - OLTP_DB_USER=postgres
+      - OLTP_DB_PASSWORD=postgres
+      - TELEMETRY_DB_HOST=clickhouse-telemetry
+      - TELEMETRY_DB_PORT=8123
+      - TELEMETRY_DB_NAME=bionicpro_telemetry
+      - TELEMETRY_DB_USER=default
+      - TELEMETRY_DB_PASSWORD=
+      - DWH_DB_HOST=postgres-dwh
+      - DWH_DB_PORT=5432
+      - DWH_DB_NAME=bionicpro_reports
+      - DWH_DB_USER=postgres
+      - DWH_DB_PASSWORD=postgres
+    volumes:
+      - ${PWD}/dags:/opt/airflow/dags
+      - airflow_logs:/opt/airflow/logs
+      - ${PWD}/plugins:/opt/airflow/plugins
+    ports:
+      - "8081:8080"
+    command: >
+      bash -c "
+        airflow db init &&
+        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com &&
+        airflow webserver
+      "
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    networks:
+      - bionicpro-net
+
+  airflow-scheduler:
+    build:
+      context: ./docker/airflow
+      dockerfile: Dockerfile
+    container_name: bionicpro_airflow_scheduler
+    restart: always
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-postgres:5432/airflow
+      - AIRFLOW__CORE__FERNET_KEY=46BKJoQYlPPOexq0OhDZnIlNepKFf87WFwLbfzqDDho=
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      # CHANGED: Обновляем переменные окружения для DWH (PostgreSQL вместо ClickHouse)
+      - CRM_DB_HOST=crm-db
+      - CRM_DB_PORT=5432
+      - CRM_DB_NAME=bionicpro_crm
+      - CRM_DB_USER=postgres
+      - CRM_DB_PASSWORD=postgres
+      - OLTP_DB_HOST=oltp-db
+      - OLTP_DB_PORT=5432
+      - OLTP_DB_NAME=bionicpro_oltp
+      - OLTP_DB_USER=postgres
+      - OLTP_DB_PASSWORD=postgres
+      - TELEMETRY_DB_HOST=clickhouse-telemetry
+      - TELEMETRY_DB_PORT=8123
+      - TELEMETRY_DB_NAME=bionicpro_telemetry
+      - TELEMETRY_DB_USER=default
+      - TELEMETRY_DB_PASSWORD=
+      - DWH_DB_HOST=postgres-dwh
+      - DWH_DB_PORT=5432
+      - DWH_DB_NAME=bionicpro_reports
+      - DWH_DB_USER=postgres
+      - DWH_DB_PASSWORD=postgres
+    volumes:
+      - ${PWD}/dags:/opt/airflow/dags
+      - airflow_logs:/opt/airflow/logs
+      - ${PWD}/plugins:/opt/airflow/plugins
+    command: bash -c "airflow scheduler"
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+      airflow-webserver:
+        condition: service_healthy
+    networks:
+      - bionicpro-net
+
+networks:
+  bionicpro-net:
+    driver: bridge
+
+volumes:
+  clickhouse-telemetry-data:
+  postgres-dwh-data:
+  airflow_logs:

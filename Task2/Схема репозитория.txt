@@ -1,0 +1,59 @@
+Task2
+├── bionicpro-reports/
+│   ├── reports-service/          # Python FastAPI сервис
+│   │   ├── app/
+│   │   │   ├── __init__.py
+│   │   │   ├── main.py          # FastAPI приложение
+│   │   │   ├── api/
+│   │   │   │   ├── __init__.py
+│   │   │   │   └── endpoints/
+│   │   │   │       ├── __init__.py
+│   │   │   │       └── reports.py  # /api/v1/reports/user
+│   │   │   ├── core/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── security.py  # JWT validation
+│   │   │   │   └── config.py    # Конфигурация
+│   │   │   ├── services/
+│   │   │   │   ├── __init__.py
+│   │   │   │   └── report_service.py  # Business Logic
+│   │   │   └── db/
+│   │   │       ├── __init__.py
+│   │   │       └── database.py  # Data Access
+│   │   ├── requirements.txt
+│   │   ├── Dockerfile
+│   │   └── docker-compose.reports.yaml
+│   ├── frontend/                 # Модифицированный фронтенд
+│   │   ├── src/
+│   │   │   ├── components/
+│   │   │   │       └── ReportPage.tsx  # Обновленный с кнопкой отчета
+│   │   │   ├── App.tsx
+│   │   │   └── index.tsx
+│   │   ├── keycloak/
+│   │   │   └── realm-export.json   # Обновленный с данными пользователей
+│   │   ├── package.json
+│   │   └── Dockerfile
+│   └── README.md
+└── etl-infra/
+    ├── dags/
+    │   ├── etl_reports_dag.py          # Основной DAG
+    │   └── helpers/
+    │       ├── __init__.py
+    │       ├── database_connectors.py  # Коннекторы к БД
+    │       ├── data_transformations.py # Трансформации данных
+    │       └── sql_queries.py          # SQL запросы
+    ├── docker/
+    │   └── airflow/
+    │       ├── Dockerfile
+    │       └── requirements.txt
+    ├── init/
+    │   ├── crm/
+    │   │   └── init_crm.sql
+    │   ├── oltp/
+    │   │   └── init_oltp.sql
+    │   ├── postgres-dwh/
+    │   │   └── init_data_mart_schema_only.sql
+    │   └── clickhouse/
+    │       ├── init_telemetry_schema_only.sql
+    │       └── telemetry-config.xml
+    ├── docker-compose.yaml
+    └── generate_telemetry.py

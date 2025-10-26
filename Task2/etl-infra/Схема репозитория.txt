@@ -1,0 +1,24 @@
+etl-infra/
+├── dags/
+│   ├── etl_reports_dag.py          # Основной DAG
+│   └── helpers/
+│       ├── __init__.py
+│       ├── database_connectors.py  # Коннекторы к БД
+│       ├── data_transformations.py # Трансформации данных
+│       └── sql_queries.py          # SQL запросы
+├── docker/
+│   └── airflow/
+│       ├── Dockerfile
+│       └── requirements.txt
+├── init/
+│   ├── crm/
+│   │   └── init_crm.sql
+│   ├── oltp/
+│   │   └── init_oltp.sql
+│   ├── postgres-dwh/
+│   │   └── init_data_mart_schema_only.sql
+│   └── clickhouse/
+│       ├── init_telemetry_schema_only.sql
+│       └── telemetry-config.xml
+├── docker-compose.yaml
+└── generate_telemetry.py

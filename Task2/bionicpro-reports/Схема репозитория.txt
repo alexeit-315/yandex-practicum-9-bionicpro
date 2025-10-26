@@ -1,0 +1,34 @@
+bionicpro-reports/
+├── reports-service/          # Python FastAPI сервис
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py          # FastAPI приложение
+│   │   ├── api/
+│   │   │   ├── __init__.py
+│   │   │   └── endpoints/
+│   │   │       ├── __init__.py
+│   │   │       └── reports.py  # /api/v1/reports/user
+│   │   ├── core/
+│   │   │   ├── __init__.py
+│   │   │   ├── security.py  # JWT validation
+│   │   │   └── config.py    # Конфигурация
+│   │   ├── services/
+│   │   │   ├── __init__.py
+│   │   │   └── report_service.py  # Business Logic
+│   │   └── db/
+│   │       ├── __init__.py
+│   │       └── database.py  # Data Access
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   └── docker-compose.reports.yaml
+├── frontend/                 # Модифицированный фронтенд
+│   ├── src/
+│   │   ├── components/
+│   │   │       └── ReportPage.tsx  # Обновленный с кнопкой отчета
+│   │   ├── App.tsx
+│   │   └── index.tsx
+│   ├── keycloak/
+│   │   └── realm-export.json   # Обновленный с данными пользователей
+│   ├── package.json
+│   └── Dockerfile
+└── README.md

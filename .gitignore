@@ -1,2 +1,11 @@
-/postgres-keycloak-data
+Task1/postgres-keycloak-data
+Task2/bionicpro-reports/postgres-keycloak-data
+Task2/etl-infra/clickhouse-dwh-data
+Task2/etl-infra/clickhouse-telemetry-data
+Task2/etl-infra/logs
+Task2/etl-infra/postgres-airflow-data
+Task2/etl-infra/postgres-crm-data
+Task2/etl-infra/postgres-dwh-data
+Task2/etl-infra/postgres-keycloak-data
+Task2/etl-infra/postgres-oltp-data
 2024__yandex-architecture-sso.code-workspace

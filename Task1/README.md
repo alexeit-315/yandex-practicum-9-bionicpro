@@ -264,3 +264,68 @@ DAGs:
 
 Alerting:
 - Alertmanager: уведомления о критических событиях
+
+# Задача 2. Улучшение безопасности существующего приложения
+
+Для улучшения безопасности существующего приложения, произведена замена авторизации Authorization Code Grant на Proof Key for Code Exchange.
+
+## Изменения в приложении
+
+Файл: ```keycloak/realm-export.json```  
+Измененный блок:
+```json
+{
+  "clientId": "reports-frontend",
+  "enabled": true,
+  "publicClient": true,
+  "redirectUris": ["http://localhost:3000/*"],
+  "webOrigins": ["http://localhost:3000"],
+  "directAccessGrantsEnabled": true,
+  // добавляем PKCE
+  "attributes": {
+    "pkce.code.challenge.method": "S256"   // <-- добавлено
+  }
+}
+```
+
+Файл: ```frontend/src/App.tsx```  
+Измененный блок 1:
+```ts
+import Keycloak from 'keycloak-js';
+```
+
+Измененный блок 2:
+```ts
+const keycloakConfig: any = {
+  url: process.env.REACT_APP_KEYCLOAK_URL,
+  realm: process.env.REACT_APP_KEYCLOAK_REALM || "",
+  clientId: process.env.REACT_APP_KEYCLOAK_CLIENT_ID || "",
+  // включаем PKCE
+  pkceMethod: process.env.REACT_APP_KEYCLOAK_PKCE_METHOD || "S256"   // <-- добавлено
+};
+```
+
+Измененный блок 3:
+```ts
+<ReactKeycloakProvider
+  authClient={keycloak}
+  initOptions={{
+    onLoad: "login-required",     // <-- автоматически запускаем PKCE flow
+    checkLoginIframe: false,      // <-- отключаем iframe-пинг (устар.)
+    pkceMethod: process.env.REACT_APP_KEYCLOAK_PKCE_METHOD || "S256"            // <-- явно указываем метод PKCE
+  }}
+>
+```
+
+Файл: ```frontend/.env```  
+Добавленный блок:
+```ts
+pkceMethod: process.env.REACT_APP_KEYCLOAK_PKCE_METHOD || "S256"
+```
+
+## Сборка и запуск приложения
+
+```bash
+./docker-compose down
+./docker-compose up --build
+```
